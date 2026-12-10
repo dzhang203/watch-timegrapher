@@ -1,0 +1,22 @@
+{
+  "name": "watch-timegrapher",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dzhang203/watch-timegrapher.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/dzhang203/watch-timegrapher/issues"
+  },
+  "homepage": "https://github.com/dzhang203/watch-timegrapher#readme",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

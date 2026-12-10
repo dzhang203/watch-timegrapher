@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="Measure the rate, beat error and amplitude of a mechanical watch with your phone microphone.">
+  <title>Watchtime — Timegrapher</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/" aria-label="Watchtime home"><img src="/mark.svg" width="36" height="36" alt="">Watchtime</a>
+      <button class="quiet-button guide-button" id="guide-button" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.9.5c0 1.6-2.5 2.2-2.5 3.6m0 3.1h.01"/></svg>
+        How to measure
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="intro">
+      <h1>Timegrapher</h1>
+      <p>Measure a mechanical watch using your phone’s microphone.</p>
+    </div>
+
+    <div class="workspace">
+      <section class="panel setup" aria-labelledby="setup-heading">
+        <div class="setup-heading">
+          <div class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></svg></div>
+          <div><h2 id="setup-heading">Measure a watch</h2><p>Set up your recording.</p></div>
+        </div>
+        <form id="measure-form">
+          <fieldset id="settings">
+            <label class="field">Movement
+              <select id="movement">
+                <option value="">Other / unknown</option>
+                <option value="l888">Longines L888</option>
+                <option value="sw200">Sellita SW200-1 (CW)</option>
+                <option value="elite685">Zenith Elite 685</option>
+                <option value="oris473">Oris Calibre 473</option>
+              </select>
+            </label>
+            <div class="field-grid">
+              <label class="field">Beat rate
+                <select id="bph" aria-label="Beat rate in beats per hour"><option value="">Auto-detect</option></select>
+              </label>
+              <label class="field">Lift angle
+                <span class="input-unit"><input id="lift" type="number" inputmode="decimal" min="30" max="75" step="0.1" placeholder="51" aria-describedby="angle-help"><span aria-hidden="true">°</span></span>
+              </label>
+            </div>
+            <p id="angle-help" class="field-help">51° assumed unless you enter a lift angle.</p>
+            <div class="field-grid">
+              <label class="field">Position
+                <select id="position">
+                  <option>Dial up</option><option>Dial down</option><option>Crown up</option>
+                  <option>Crown down</option><option>Crown left</option><option>Crown right</option>
+                  <option>Unspecified</option>
+                </select>
+              </label>
+              <label class="field">Duration
+                <select id="duration"><option value="12">12 seconds</option><option value="30">30 seconds</option></select>
+              </label>
+            </div>
+            <label class="field">Watch name <span class="optional">optional</span>
+              <input id="watch" type="text" maxlength="70" placeholder="e.g. Master Collection">
+            </label>
+          </fieldset>
+          <div id="recording" class="recording" hidden>
+            <div><strong id="record-label">Listening…</strong><span id="elapsed"></span></div>
+            <progress id="progress" value="0" max="12" aria-label="Recording progress"></progress>
+            <div class="input-level"><span>Mic level</span><meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter></div>
+          </div>
+          <p class="notice" id="error" role="alert" hidden></p>
+          <button class="primary" id="start" type="submit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></svg>
+            <span>Start recording</span>
+          </button>
+          <button class="secondary cancel" id="cancel" type="button" hidden>Cancel recording</button>
+          <button class="upload quiet-button" id="upload" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v5h14v-5"/></svg>
+            Analyze an audio file
+          </button>
+          <input id="file" type="file" accept="audio/*,.wav,.m4a,.flac" hidden>
+        </form>
+        <div class="placement">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h4m-2 0v3m5 .5 2-2"/><circle cx="12" cy="13" r="7"/><path d="M12 9.5v4l2 1"/></svg>
+          Place the watch by the iPhone’s bottom microphone. Leave both still while recording.
+        </div>
+      </section>
+
+      <section class="results" aria-label="Timing results">
+        <div class="panel trace-panel">
+          <div class="trace-heading">
+            <div><h2 id="trace-title">Timing trace</h2><p id="trace-description">Beat timing relative to the nominal rate.</p></div>
+            <span class="badge" id="result-badge" data-kind="sample">Demo recording</span>
+          </div>
+          <div class="plot">
+            <div class="plot-top">
+              <span class="plot-label" id="plot-label">TIMING OFFSET · MS</span>
+              <div class="plot-switch" role="group" aria-label="Chart">
+                <button type="button" id="show-trace" aria-pressed="true">Trace</button>
+                <button type="button" id="show-profile" aria-pressed="false">Pulse</button>
+              </div>
+            </div>
+            <canvas id="chart" role="img" aria-label="Example timing trace with tick and tock plotted by time.">Timing trace is available on browsers with Canvas support.</canvas>
+            <div class="plot-footer"><span><i></i> Tick</span><span><i></i> Tock</span><span id="plot-duration">12 s sample</span></div>
+          </div>
+          <div class="trace-footer">
+            <div class="trace-meta" id="trace-meta"><span>28,800 BPH</span><span>Dial up</span><span>52° lift</span></div>
+            <button class="quiet-button share" id="share" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M7.5 10H5v11h14V10h-2.5"/></svg> Share result</button>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <section class="panel metric" aria-labelledby="rate-label"><div class="metric-label" id="rate-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-8m-5 0h5v5"/></svg> Rate</div><div class="metric-value"><span id="rate">+6</span><span class="unit">s/day</span></div><p id="rate-note">Daily gain</p></section>
+          <section class="panel metric" aria-labelledby="beat-label"><div class="metric-label" id="beat-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l2-5 4 10 3-7 2 2h4"/></svg> Beat error</div><div class="metric-value"><span id="beat">0.4</span><span class="unit">ms</span></div><p id="beat-note">Tick–tock asymmetry</p></section>
+          <section class="panel metric" aria-labelledby="amplitude-label"><div class="metric-label" id="amplitude-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17a9 9 0 0 1 18 0M12 17l5-6"/><circle cx="12" cy="17" r="1"/></svg> Amplitude</div><div class="metric-value"><span id="amplitude">278</span><span class="unit">°</span></div><p id="amplitude-note">Estimated balance swing</p></section>
+        </div>
+        <p class="measurement-note" id="measurement-note">Example values from a simulated watch. Record your own watch to get a reading.</p>
+      </section>
+    </div>
+
+    <footer class="site-footer">
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Audio stays on this device.</span>
+      <span>For Swiss lever movements.</span>
+    </footer>
+    <div class="sr-only" id="announce" role="status"></div>
+  </main>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="dialog-heading"><h2 id="guide-title">How to measure</h2><form method="dialog"><button class="quiet-button close" aria-label="Close guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form></div>
+    <ol>
+      <li>Wind the watch and set it dial up on a soft, stable surface.</li>
+      <li>Put its case close to the bottom microphone. Keep the phone and watch still and avoid talking nearby.</li>
+      <li>Choose the movement, start recording, and allow microphone access. Use 30 seconds for a repeat reading or a faint watch.</li>
+    </ol>
+    <h3>Lift angle and position</h3>
+    <p>Lift angle is how far the balance turns between unlocking and the escapement’s final click. It is a movement specification used to estimate amplitude. Position describes how the watch is resting.</p>
+    <h3>Reading the result</h3>
+    <p>Rate is estimated from the device’s audio clock and describes the watch in this position. Beat error can be approximate when only the louder click is clear. Amplitude needs consistent unlock and drop sounds and depends on the lift angle.</p>
+  </dialog>
+</body>
+</html>
