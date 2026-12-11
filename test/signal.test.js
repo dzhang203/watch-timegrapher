@@ -4,7 +4,8 @@ import { analyze } from "../public/signal.js";
 
 function recording({
   bph = 28800, lift = 50, rate = 7, beatError = 0.55, amplitude = 275,
-  sampleRate = 48000, seconds = 12, noise = 0, onlyDrop = false
+  sampleRate = 48000, seconds = 12, noise = 0, onlyDrop = false,
+  missingUnlockBlocks = [], omitImpulse = false, tockUnlockOffset = 0, extraClickBlocks = []
 } = {}) {
   const pcm = new Float32Array(sampleRate * seconds);
   let randomState = 729;
@@ -32,10 +33,12 @@ function recording({
     if (noise && beat % 29 === 12) continue;
     const time = 0.06 + beat * period + (beat % 2) * beatError / 1000 + random() * 0.00008;
     const strength = beat % 2 ? 0.78 : 1;
+    const block = Math.floor(time / 3);
     if (!onlyDrop) {
-      addClick(time, strength * 0.024, 4050);
-      addClick(time + liftTime * 0.53, strength * 0.036, 4050);
+      if (!missingUnlockBlocks.includes(block)) addClick(time + (beat % 2) * tockUnlockOffset, strength * 0.024, 4050);
+      if (!omitImpulse) addClick(time + liftTime * 0.53, strength * 0.036, 4050);
     }
+    if (extraClickBlocks.includes(block)) addClick(time - 0.0023, strength * 0.032, 7050);
     addClick(time + liftTime, strength * 0.10, 4050);
   }
   if (noise) for (const time of [0.83, 1.6, 2.904, 3.5, 4.11, 7.39, 8.25, 9.65, 10.72, 11.37]) addClick(time, 0.14, 6200);
@@ -66,6 +69,26 @@ test("marks a drop-only result as approximate and leaves amplitude unavailable",
   assert.ok(Math.abs(reading.beatError - 0.55) < 0.15, String(reading.beatError));
   assert.equal(reading.amplitude, null);
   assert.equal(reading.usedUnlock, false);
+});
+
+test("aggregates 15 seconds from the blocks with corroborated tick and tock triplets", () => {
+  const reading = analyze(recording({ seconds: 15, noise: 0.025, missingUnlockBlocks: [1, 3], extraClickBlocks: [2] }),
+    48000, { bph: 28800, liftAngle: 50 });
+  assert.ok(Math.abs(reading.amplitude - 275) < 10, String(reading.amplitude));
+  assert.equal(reading.amplitudeEvidence.supportedBlocks, 3);
+  assert.equal(reading.amplitudeEvidence.totalBlocks, 5);
+  assert.equal(reading.amplitudeEvidence.blockLiftMs[1], null);
+  assert.equal(reading.amplitudeEvidence.blockLiftMs[3], null);
+  assert.ok(reading.amplitudeEvidence.sideDifferenceMs < 0.3);
+});
+
+test("withholds amplitude when there is no trio, a minority of usable blocks, or persistent tick–tock disagreement", () => {
+  for (const options of [{ omitImpulse: true }, { missingUnlockBlocks: [0, 2, 4] }, { tockUnlockOffset: -0.0022 }]) {
+    const reading = analyze(recording({ seconds: 15, ...options }), 48000, { bph: 28800, liftAngle: 50 });
+    assert.equal(reading.amplitude, null, JSON.stringify(options));
+    assert.equal(reading.amplitudeEvidence.status, "unresolved");
+    assert.ok(Math.abs(reading.rate - 7) < 2);
+  }
 });
 
 test("rejects silence, clipping and noise without a watch", () => {

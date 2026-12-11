@@ -11,13 +11,17 @@ Wind the watch, choose its movement and position, then place the microphone with
 | Zenith Elite 685 | 28,800 BPH | 53° manufacturer specification |
 | Oris Calibre 473 | 28,800 BPH | 51° assumed |
 
-Lift angle is the arc the balance travels during the escapement’s lift and is independent of the watch’s physical position. Watchtime uses 51° when a verified angle is unavailable. Every result records the angle used. Rate is relative to the device’s audio clock and describes one position over one take. Beat error based on the louder pulse is labeled approximate. Amplitude appears only when the unlock and drop can be timed consistently on both sides.
+Lift angle is the arc the balance travels during the escapement’s lift and is independent of the watch’s physical position. Watchtime uses 51° when a verified angle is unavailable. Every result records the angle used. Rate is relative to the device’s audio clock and describes one position over one take. Beat error based on the louder pulse is labeled approximate. Amplitude requires a repeatable three-event sequence on both tick and tock.
 
 ## Development
 
 Run `npm ci`, `npm test`, and `npm run dev`. Open the localhost URL printed by Wrangler. Production is a public Cloudflare Worker at `watchtime.dazhang.app`. Cloudflare Workers Builds runs `npm test` and deploys changes pushed to `main`.
 
-The browser captures PCM with an AudioWorklet. A Web Worker runs two band-pass analyses, normalizes local background levels, tracks recurring tick transients, and fits a common cadence with separate tick and tock offsets. It stacks the two pulse profiles to locate the faint unlock preceding the drop. For a Swiss lever, the amplitude estimate is lift angle divided by twice the sine of π times the lift time divided by the full balance period.
+The browser captures PCM with an AudioWorklet. A Web Worker normalizes the background and fits a common cadence with separate tick and tock offsets. Analyzer v2.0 uses that cadence to estimate amplitude in three steps.
+
+1. Align beats at the drop and median-stack tick and tock separately in up to five frequency bands. Group nearby onsets across bands and search for three ordered transients. The impulse anchors the sequence, and the lift time runs from unlock to drop.
+2. Confirm the sequence in roughly three-second blocks. Screen each block for tick–tock lift-time agreement, an unlock visible above its band’s background, and an impulse distinct from ringing. Reject outlying blocks and withhold the reading if fewer than 60% agree or a competing sequence remains.
+3. Convert the median accepted lift time to amplitude using the movement’s lift angle and balance period. The result shows block coverage and pulse confidence. Contributions store the analyzer version, accepted block lift times, tick–tock timing difference, and unlock strength.
 
 ## Recording dataset
 

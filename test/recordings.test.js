@@ -105,7 +105,10 @@ test("the audio worklet sends its PCM buffer only once", () => {
 test("indexes analyzer version, amplitude values and missing results", async () => {
   const { env, rows, objects } = storage();
   const cases = [
-    { status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: 0.3, amplitudeDegrees: 276 },
+    { status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: 0.3, amplitudeDegrees: 276,
+      amplitudeEvidence: { status: "usable", totalBlocks: 5, supportedBlocks: 3,
+        pulses: [[-8.2, -5, 0], [-8.1, -4.9, 0]], blockLiftMs: [8.1, null, 8.2, null, 8.3],
+        sideDifferenceMs: 0.1, unlockAboveNoiseDb: 6, unlockProminenceDb: 4, liftSpreadMs: 0.2 } },
     { status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: null, amplitudeDegrees: null },
     { status: "failed", error: "No stable beat detected" }
   ];
@@ -119,6 +122,7 @@ test("indexes analyzer version, amplitude values and missing results", async () 
     assert.equal(row.metadata.analysis.version, ANALYZER_VERSION);
     assert.equal(row.metadata.analysis.amplitudeDegrees ?? null, analysis.amplitudeDegrees ?? null);
     assert.equal(row.metadata.analysis.error, analysis.error ?? null);
+    assert.deepEqual(row.metadata.analysis.amplitudeEvidence, analysis.amplitudeEvidence);
     assert.equal(row.metadata.capture.noiseSuppression, false);
     assert.equal(row.metadata.liftAngleAssumed, true);
   }

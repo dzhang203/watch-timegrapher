@@ -1,5 +1,8 @@
+import { biquad } from "./filters.js";
+import { measureAmplitude } from "./amplitude.js";
+
 // Keep the tempo search coarse; preserve a high-resolution envelope for pulse timing.
-export const ANALYZER_VERSION = "1.0.0";
+export const ANALYZER_VERSION = "2.0.0";
 export const BEAT_RATES = [14400, 16200, 17280, 18000, 19800, 20160, 21600, 23400, 25200, 28800, 32400, 36000];
 
 const median = (values) => quantile(values, 0.5);
@@ -7,24 +10,6 @@ function quantile(values, fraction) {
   const sorted = [...values].sort((first, second) => first - second);
   const index = (sorted.length - 1) * fraction;
   return sorted[Math.floor(index)] + (sorted[Math.ceil(index)] - sorted[Math.floor(index)]) * (index % 1);
-}
-
-function biquad(sampleRate, frequency, highpass) {
-  const angle = 2 * Math.PI * frequency / sampleRate;
-  const cosine = Math.cos(angle);
-  const alpha = Math.sin(angle) / Math.SQRT2;
-  const gain = (1 + (highpass ? cosine : -cosine)) / (2 * (1 + alpha));
-  const middle = (highpass ? -2 : 2) * gain;
-  const a1 = -2 * cosine / (1 + alpha);
-  const a2 = (1 - alpha) / (1 + alpha);
-  let first = 0;
-  let second = 0;
-  return (input) => {
-    const output = first + gain * input;
-    first = second + middle * input - a1 * output;
-    second = gain * input - a2 * output;
-    return output;
-  };
 }
 
 function extractEnvelope(samples, sampleRate, band) {
@@ -329,9 +314,7 @@ export function analyze(samples, sampleRate, settings = {}) {
   const nominal = 3600 / track.bph;
   const canEstimateBeatError = track.jitter < 0.00065 && track.coverage >= 0.78;
   const beatError = reliableUnlock || canEstimateBeatError ? Math.abs(timing.offsets[0] - timing.offsets[1]) * 1000 : null;
-  const liftAgrees = reliableUnlock && Math.abs(profiles[0].lift - profiles[1].lift) < Math.max(0.001, lift * 0.17);
-  const estimate = liftAngle && liftAgrees ? liftAngle / (2 * Math.sin(Math.PI * lift / (2 * timing.period))) : null;
-  const amplitude = estimate >= 105 && estimate <= 370 ? estimate : null;
+  const amplitudeReading = liftAngle ? measureAmplitude(samples, sampleRate, track, liftAngle) : null;
   const rate = (nominal / timing.period - 1) * 86400;
 
   const points = [...timing.events].sort((first, second) => first.slot - second.slot);
@@ -344,8 +327,9 @@ export function analyze(samples, sampleRate, settings = {}) {
     ? "Strong signal" : "Usable signal";
 
   return {
-    rate, beatError, amplitude, bph: track.bph, liftAngle, duration, trace, quality,
-    coverage: track.coverage, beats: points.length, liftMs: liftAgrees ? lift * 1000 : null,
+    rate, beatError, amplitude: amplitudeReading?.amplitude ?? null, bph: track.bph, liftAngle, duration, trace, quality,
+    coverage: track.coverage, beats: points.length, liftMs: amplitudeReading?.liftMs ?? null,
+    amplitudeEvidence: amplitudeReading?.evidence ?? null,
     profile: profiles.map(({ profile }) => profile), profileFrequency: frequency, profileRadius: radius,
     usedUnlock: Boolean(reliableUnlock), clipped: clipped >= 0.001
   };

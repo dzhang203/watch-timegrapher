@@ -11,6 +11,28 @@ const optionalInteger = (value, min, max) => Number.isInteger(value) ? optionalN
 const optionalBoolean = (value) => typeof value === "boolean" ? value : null;
 const optionalText = (value, maxLength) => typeof value === "string" ? value.trim().slice(0, maxLength) || null : null;
 
+function amplitudeEvidence(input) {
+  if (!["strong", "usable", "unresolved"].includes(input?.status)) return null;
+  const totalBlocks = optionalInteger(input.totalBlocks, 2, 12);
+  if (!totalBlocks) return null;
+  if (input.status === "unresolved") return { status: input.status, totalBlocks, reason: optionalText(input.reason, 80) };
+  const supportedBlocks = optionalInteger(input.supportedBlocks, 2, totalBlocks);
+  if (!supportedBlocks) return null;
+  const pulses = Array.isArray(input.pulses) && input.pulses.length === 2 && input.pulses.every((side) =>
+    Array.isArray(side) && side.length === 3 && side.every((time) => bounded(time, -30, 7))
+    && side[0] < side[1] && side[1] < side[2]) ? input.pulses : null;
+  const blockLiftMs = Array.isArray(input.blockLiftMs) && input.blockLiftMs.length === totalBlocks
+    && input.blockLiftMs.every((lift) => lift === null || bounded(lift, 0, 35))
+    && input.blockLiftMs.filter((lift) => lift !== null).length === supportedBlocks ? input.blockLiftMs : null;
+  return {
+    status: input.status, supportedBlocks, totalBlocks, pulses, blockLiftMs,
+    sideDifferenceMs: optionalNumber(input.sideDifferenceMs, 0, 5),
+    unlockAboveNoiseDb: optionalNumber(input.unlockAboveNoiseDb, 0, 160),
+    unlockProminenceDb: optionalNumber(input.unlockProminenceDb, 0, 160),
+    liftSpreadMs: optionalNumber(input.liftSpreadMs, 0, 5)
+  };
+}
+
 function parseMetadata(header) {
   if (!header || header.length > 4096) return null;
   let input;
@@ -42,6 +64,7 @@ function parseMetadata(header) {
     clipped: optionalBoolean(analysis.clipped)
   } : {};
   if (measured && (readings.detectedBph === null || readings.rateSecondsPerDay === null)) return null;
+  const pulseEvidence = measured ? amplitudeEvidence(analysis.amplitudeEvidence) : null;
 
   return {
     schemaVersion: 1,
@@ -66,6 +89,7 @@ function parseMetadata(header) {
       status: analysis.status,
       processingMs: optionalNumber(analysis.processingMs, 0, 90000),
       ...readings,
+      ...(pulseEvidence && { amplitudeEvidence: pulseEvidence }),
       error: measured ? null : optionalText(analysis.error, 220)
     }
   };

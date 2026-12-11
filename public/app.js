@@ -116,7 +116,10 @@ function render() {
     ? result.rate > 0 ? "Daily gain" : "Daily loss" : "Daily gain or loss";
   get("beat-note").textContent = result?.beatError != null && !result.usedUnlock ? "Approx. from louder click"
     : result && result.beatError === null ? "Unclear tick–tock timing" : "Tick–tock asymmetry";
-  get("amplitude-note").textContent = result && result.amplitude === null ? "Pulses unresolved" : "Estimated balance swing";
+  const evidence = result?.amplitudeEvidence;
+  get("amplitude-note").textContent = result && result.amplitude === null ? "Pulses unresolved"
+    : evidence ? (evidence.status === "strong" ? "Strong" : "Usable") + " · "
+      + evidence.supportedBlocks + "/" + evidence.totalBlocks + " blocks" : "Estimated balance swing";
   get("plot-duration").textContent = result ? Math.round(result.duration) + (result.demo ? " s sample" : " s recorded") : "—";
   const metadata = result ? [
     result.bph.toLocaleString("en-US") + " BPH", result.position,
@@ -230,6 +233,7 @@ function finish(active, error, reading, diagnostics = {}) {
           coverage: reading?.coverage,
           beats: reading?.beats,
           liftMs: reading?.liftMs,
+          amplitudeEvidence: reading?.amplitudeEvidence,
           usedUnlock: reading?.usedUnlock,
           clipped: reading?.clipped,
           error: error || null
