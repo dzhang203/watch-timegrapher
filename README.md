@@ -15,7 +15,7 @@ Lift angle is the arc the balance travels during the escapement’s lift and is 
 
 ## Development
 
-Run `npm ci`, `npm test`, and `npm run dev`. Open the localhost URL printed by Wrangler. Production is a public Cloudflare Worker at `watchtime.dazhang.app`.
+Run `npm ci`, `npm test`, and `npm run dev`. Open the localhost URL printed by Wrangler. Production is a public Cloudflare Worker at `watchtime.dazhang.app`. Cloudflare Workers Builds runs `npm test` and deploys changes pushed to `main`.
 
 The browser captures PCM with an AudioWorklet. A Web Worker runs two band-pass analyses, normalizes local background levels, tracks recurring tick transients, and fits a common cadence with separate tick and tock offsets. It stacks the two pulse profiles to locate the faint unlock preceding the drop. For a Swiss lever, the amplitude estimate is lift angle divided by twice the sine of π times the lift time divided by the full balance period.
 
