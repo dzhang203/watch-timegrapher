@@ -10,6 +10,7 @@ class PulseCapture extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    if (this.position >= this.length) return false;
     const channel = inputs[0]?.[0];
     if (!channel?.length) return true;
     let start = Math.min(this.skip, channel.length);

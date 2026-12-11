@@ -15,5 +15,28 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": true
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "RECORDINGS_AUDIO",
+      "bucket_name": "watchtime-recordings"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "RECORDINGS_INDEX",
+      "database_name": "watchtime-recordings",
+      "database_id": "dbea57a0-9d57-4982-a4ae-ca06457e8c57"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "RECORDING_UPLOAD_LIMIT",
+      "namespace_id": "42610687",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ]
 }

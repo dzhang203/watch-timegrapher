@@ -66,6 +66,17 @@ meter{width:65%;height:12px}
 .badge::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
 .badge[data-kind=sample],.badge[data-kind=working]{background:#f2e9dc;color:#785638}
 .badge[data-kind=empty]{background:#eeebe4;color:#645d51}
+.trace-actions{display:grid;justify-items:end;gap:3px;text-align:right;flex:none;max-width:min(48%,190px)}
+.contribution{display:grid;justify-items:end;gap:3px;width:100%}
+.contribution .quiet-button{min-height:36px;padding-inline:5px;font-size:.79rem}
+.contribution .quiet-button:disabled{opacity:.72}
+#contribution-note,.contribution-status{font-size:.72rem;line-height:1.35}
+.contribution-status{display:flex;gap:4px;align-items:center;margin-top:2px;font-weight:650;color:var(--muted)}
+.contribution-status svg{width:14px;height:14px;display:none}
+.contribution-status[data-state=done]{color:#3e5b3c}
+.contribution-status[data-state=done] svg{display:block}
+.contribution-status[data-state=failed]{color:var(--accent)}
+#contribution-progress{max-width:160px;height:6px;margin:0}
 .plot{border-radius:11px;background:var(--plot);overflow:hidden;color:#bfbfb0;padding:12px 12px 10px}
 .plot-top,.plot-footer,.plot-switch{display:flex;align-items:center}
 .plot-top{justify-content:space-between;padding-inline:5px;gap:7px}

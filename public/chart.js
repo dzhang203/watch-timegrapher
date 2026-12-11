@@ -1,3 +1,5 @@
+import { DEFAULT_RECORDING_SECONDS } from "./recording-format.js";
+
 const COLORS = {
   paper: "#252923", grid: "#42483e", axis: "#6b7063", text: "#d2d0be",
   sides: ["#edab70", "#a9be9d"]
@@ -39,7 +41,7 @@ function grid(ctx, width, height, xUnit, yUnit, xTicks, yTicks, yFormat) {
 }
 
 export function traceChart(ctx, width, height, reading) {
-  const duration = reading?.duration ?? 12;
+  const duration = reading?.duration ?? DEFAULT_RECORDING_SECONDS;
   const peak = reading ? Math.max(...reading.trace.map(({ offset }) => Math.abs(offset))) : 1;
   const half = Math.max(1, 0.5 * Math.ceil(peak * 2.16));
   const step = duration > 20 ? 5 : 3;

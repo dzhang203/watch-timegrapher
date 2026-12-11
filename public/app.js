@@ -1,5 +1,7 @@
-import { BEAT_RATES } from "./signal.js";
+import { ANALYZER_VERSION, BEAT_RATES } from "./signal.js";
 import { traceChart, pulseChart, formatRate, renderReport } from "./chart.js";
+import { DEFAULT_RECORDING_SECONDS, recordingWav } from "./recording-format.js";
+import { showContribution } from "./contribution.js";
 
 const get = (id) => document.getElementById(id);
 const form = get("measure-form");
@@ -19,13 +21,13 @@ const presets = {
 };
 
 function demo() {
-  const duration = 12;
+  const duration = DEFAULT_RECORDING_SECONDS;
   const rate = 6;
   const beatError = 0.4;
-  const trace = Array.from({ length: 95 }, (_, index) => {
+  const trace = Array.from({ length: duration * 8 - 1 }, (_, index) => {
     const time = 0.14 + index / 8;
     const parity = index % 2;
-    return { time, parity, offset: (time - 6) * rate / 86.4 + (parity - 0.5) * beatError
+    return { time, parity, offset: (time - duration / 2) * rate / 86.4 + (parity - 0.5) * beatError
       + 0.052 * Math.sin(1.82 * index) + 0.026 * Math.sin(0.37 * index) };
   });
   const profile = [0, 1].map((side) => Array.from({ length: 681 }, (_, index) => {
@@ -46,6 +48,7 @@ let job = null;
 let plot = "trace";
 let report = null;
 let assumed = true;
+let failedAnalysis = false;
 
 for (const rate of BEAT_RATES) bph.add(new Option(rate.toLocaleString("en-US"), rate));
 const setError = (message) => {
@@ -105,7 +108,7 @@ document.fonts.ready.then(draw);
 function render() {
   const badge = get("result-badge");
   badge.dataset.kind = job ? "working" : result?.demo ? "sample" : result ? "measured" : "empty";
-  badge.textContent = job ? "In progress" : result?.demo ? "Demo recording" : result?.quality ?? "Ready";
+  badge.textContent = job ? "In progress" : result?.demo ? "Demo recording" : result?.quality ?? (failedAnalysis ? "No reading" : "Ready");
   get("rate").textContent = result ? formatRate(result.rate) : "—";
   get("beat").textContent = result?.beatError == null ? "—" : result.beatError.toFixed(1);
   get("amplitude").textContent = result?.amplitude == null ? "—" : Math.round(result.amplitude);
@@ -157,6 +160,8 @@ function startJob(source) {
   job = next;
   result = null;
   report = null;
+  failedAnalysis = false;
+  showContribution(null);
   fields.disabled = true;
   get("start").hidden = true;
   get("upload").hidden = true;
@@ -174,13 +179,17 @@ function startJob(source) {
 
 function closeCapture(active) {
   clearTimeout(active.captureTimeout);
-  active.node?.disconnect();
-  if (active.node) active.node.port.onmessage = null;
+  if (active.node) {
+    active.node.onprocessorerror = null;
+    active.node.port.onmessage = null;
+    active.node.disconnect();
+    active.node = null;
+  }
   active.stream?.getTracks().forEach((track) => track.stop());
   if (active.context && active.context.state !== "closed") active.context.close().catch(() => {});
 }
 
-function finish(active, error, reading) {
+function finish(active, error, reading, diagnostics = {}) {
   if (job !== active) return;
   closeCapture(active);
   active.worker?.terminate();
@@ -192,6 +201,42 @@ function finish(active, error, reading) {
   get("cancel").hidden = true;
   get("recording").hidden = true;
   if (error) setError(error);
+  if (active.wav && (reading || error)) {
+    failedAnalysis = !reading;
+    const settings = active.parameters;
+    showContribution({
+      id: crypto.randomUUID(),
+      wav: active.wav,
+      metadata: {
+        recordedAt: active.recordedAt,
+        durationSeconds: settings.duration,
+        sampleRateHz: active.sampleRate,
+        movement: settings.movement,
+        watchName: settings.watch,
+        position: settings.position,
+        requestedBph: settings.bph || null,
+        liftAngleDegrees: settings.liftAngle,
+        liftAngleAssumed: settings.assumed,
+        capture: active.captureSettings,
+        analysis: {
+          version: diagnostics.analysisVersion ?? ANALYZER_VERSION,
+          status: reading ? "measured" : "failed",
+          processingMs: diagnostics.analysisMs ?? null,
+          detectedBph: reading?.bph,
+          rateSecondsPerDay: reading?.rate,
+          beatErrorMs: reading?.beatError,
+          amplitudeDegrees: reading?.amplitude,
+          quality: reading?.quality,
+          coverage: reading?.coverage,
+          beats: reading?.beats,
+          liftMs: reading?.liftMs,
+          usedUnlock: reading?.usedUnlock,
+          clipped: reading?.clipped,
+          error: error || null
+        }
+      }
+    });
+  }
   if (reading) {
     result = { ...active.parameters, ...reading, source: active.source, timestamp: Date.now() };
     get("announce").textContent = "Recording complete. Rate " + formatRate(result.rate) + " seconds per day.";
@@ -213,13 +258,17 @@ function finish(active, error, reading) {
 function runAnalysis(active, samples, sampleRate) {
   if (job !== active) return;
   closeCapture(active);
+  if (active.source === "Microphone recording") {
+    active.sampleRate = sampleRate;
+    active.wav = recordingWav(samples, sampleRate);
+  }
   get("record-label").textContent = "Analyzing beat timing…";
   get("progress").value = get("progress").max;
   const worker = new Worker("/analyzer.js", { type: "module" });
   active.worker = worker;
-  worker.onmessage = ({ data }) => finish(active, data.error, data.reading);
+  worker.onmessage = ({ data }) => finish(active, data.error, data.reading, data);
   worker.onerror = () => finish(active, "The audio analyzer could not start. Reload the page and try again.");
-  active.analysisTimeout = setTimeout(() => finish(active, "Analysis timed out. Try a 12-second recording."), 10000);
+  active.analysisTimeout = setTimeout(() => finish(active, "Analysis timed out. Try a 15-second recording."), 10000);
   worker.postMessage({ samples, sampleRate, settings: active.parameters }, [samples.buffer]);
 }
 
@@ -249,6 +298,9 @@ form.addEventListener("submit", async (event) => {
     if (job !== active || !stream) return;
     await context.audioWorklet.addModule("/capture.js");
     if (job !== active) return;
+    const track = stream.getAudioTracks()[0];
+    const { sampleRate, channelCount, echoCancellation, noiseSuppression, autoGainControl } = track.getSettings();
+    active.captureSettings = { inputSampleRateHz: sampleRate, channelCount, echoCancellation, noiseSuppression, autoGainControl };
     const source = context.createMediaStreamSource(stream);
     const node = active.node = new AudioWorkletNode(context, "pulse-capture", {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
@@ -267,9 +319,10 @@ form.addEventListener("submit", async (event) => {
       get("level").value = Math.min(1, Math.max(0, (20 * Math.log10(Math.max(data.peak, 1e-7)) + 65) / 60));
     };
     node.onprocessorerror = () => finish(active, "The microphone recording stopped unexpectedly.");
-    stream.getAudioTracks()[0].addEventListener("ended", () => finish(active, "The microphone disconnected. Try another recording."));
+    track.addEventListener("ended", () => finish(active, "The microphone disconnected. Try another recording."));
     // The worklet sends PCM to the page and leaves the audio output silent.
     source.connect(node);
+    active.recordedAt = new Date().toISOString();
     node.connect(context.destination);
     get("record-label").textContent = "Listening…";
     get("announce").textContent = "Recording started.";

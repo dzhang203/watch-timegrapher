@@ -1,8 +1,8 @@
 # Watchtime
 
-[Watchtime](https://watchtime.dazhang.app) is a browser timegrapher for Swiss lever mechanical watches. It measures rate (seconds per day), beat error (milliseconds), and estimated balance amplitude (degrees). The microphone recording and signal processing run on the device. You can also analyze a local audio file and share a PNG of the resulting trace and readings.
+[Watchtime](https://watchtime.dazhang.app) is a browser timegrapher for Swiss lever mechanical watches. It measures rate (seconds per day), beat error (milliseconds), and estimated balance amplitude (degrees). The microphone recording and signal processing run on the device. An optional upload contributes a recording and its measurement details to a private dataset for analysis improvements. You can also analyze a local audio file and share a PNG of the resulting trace and readings.
 
-Wind the watch, choose its movement and position, then place the microphone within a few millimeters of the case. Keep the watch and phone still. Try 12 seconds for a quick measurement or 30 seconds for a repeat or if the tick is faint.
+Wind the watch, choose its movement and position, then place the microphone within a few millimeters of the case. Keep the watch and phone still. Try 15 seconds for a quick measurement or 30 seconds for a repeat or if the tick is faint.
 
 | Preset | Beat rate | Lift angle |
 | --- | ---: | --- |
@@ -18,6 +18,37 @@ Lift angle is the arc the balance travels during the escapement’s lift and is 
 Run `npm ci`, `npm test`, and `npm run dev`. Open the localhost URL printed by Wrangler. Production is a public Cloudflare Worker at `watchtime.dazhang.app`. Cloudflare Workers Builds runs `npm test` and deploys changes pushed to `main`.
 
 The browser captures PCM with an AudioWorklet. A Web Worker runs two band-pass analyses, normalizes local background levels, tracks recurring tick transients, and fits a common cadence with separate tick and tock offsets. It stacks the two pulse profiles to locate the faint unlock preceding the drop. For a Swiss lever, the amplitude estimate is lift angle divided by twice the sine of π times the lift time divided by the full balance period.
+
+## Recording dataset
+
+Use **Cloudflare → Storage & databases → D1 → `watchtime-recordings` → Console** to query the dataset. The private R2 bucket `watchtime-recordings` holds 32-bit float mono WAVs at the browser's capture sample rate. D1 stores the R2 object key, SHA-256 checksum, and metadata, including the selected watch settings, capture settings the browser reported, and timing metrics or the analysis failure. `amplitude_degrees IS NULL` includes both unresolved readings and failed analyses. `analysis_status` distinguishes them.
+
+```sql
+SELECT received_at, movement, position, analyzer_version, analysis_status,
+       amplitude_degrees, rate_seconds_per_day, object_key
+FROM recordings
+ORDER BY received_at DESC
+LIMIT 20;
+```
+
+```sql
+SELECT analyzer_version,
+       COUNT(amplitude_degrees) AS with_amplitude,
+       COUNT(*) - COUNT(amplitude_degrees) AS without_amplitude
+FROM recordings
+GROUP BY analyzer_version;
+```
+
+Run the same queries from the checkout with your Wrangler login. Download a recording using the `object_key` from D1.
+
+```sh
+npx wrangler d1 execute watchtime-recordings --remote --command 'SELECT * FROM recordings LIMIT 5'
+mkdir -p .recordings
+watchtime_object_key='recordings/<id>.wav' # Use the object_key from the query.
+npx wrangler r2 object get "watchtime-recordings/$watchtime_object_key" --remote --file ".recordings/${watchtime_object_key##*/}"
+```
+
+Apply migrations before serving an updated schema. For local development, run `npx wrangler d1 migrations apply watchtime-recordings --local` before `npm run dev`. Increment `ANALYZER_VERSION` in `public/signal.js` whenever analysis behavior changes so recordings retain the provenance of their original estimates. Keep corpus files out of the public source repository.
 
 ## References
 

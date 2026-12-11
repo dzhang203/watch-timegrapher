@@ -62,7 +62,7 @@
                 </select>
               </label>
               <label class="field">Duration
-                <select id="duration"><option value="12">12 seconds</option><option value="30">30 seconds</option></select>
+                <select id="duration"><option value="15">15 seconds</option><option value="30">30 seconds</option></select>
               </label>
             </div>
             <label class="field">Watch name <span class="optional">optional</span>
@@ -71,7 +71,7 @@
           </fieldset>
           <div id="recording" class="recording" hidden>
             <div><strong id="record-label">Listening…</strong><span id="elapsed"></span></div>
-            <progress id="progress" value="0" max="12" aria-label="Recording progress"></progress>
+            <progress id="progress" value="0" max="15" aria-label="Recording progress"></progress>
             <div class="input-level"><span>Mic level</span><meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter></div>
           </div>
           <p class="notice" id="error" role="alert" hidden></p>
@@ -96,7 +96,19 @@
         <div class="panel trace-panel">
           <div class="trace-heading">
             <div><h2 id="trace-title">Timing trace</h2><p id="trace-description">Beat timing relative to the nominal rate.</p></div>
-            <span class="badge" id="result-badge" data-kind="sample">Demo recording</span>
+            <div class="trace-actions">
+              <span class="badge" id="result-badge" data-kind="sample">Demo recording</span>
+              <div id="contribution" class="contribution" hidden>
+                <button class="quiet-button" id="contribute" type="button" aria-describedby="contribution-note">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v5h14v-5"/></svg> Upload recording
+                </button>
+                <p id="contribution-note">Sends audio, which may include nearby voices, and watch settings for analysis improvements.</p>
+                <div id="contribution-status" class="contribution-status" role="status" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span></span>
+                </div>
+                <progress id="contribution-progress" max="100" value="0" aria-label="Upload progress" hidden></progress>
+              </div>
+            </div>
           </div>
           <div class="plot">
             <div class="plot-top">
@@ -107,7 +119,7 @@
               </div>
             </div>
             <canvas id="chart" role="img" aria-label="Example timing trace with tick and tock plotted by time.">Timing trace is available on browsers with Canvas support.</canvas>
-            <div class="plot-footer"><span><i></i> Tick</span><span><i></i> Tock</span><span id="plot-duration">12 s sample</span></div>
+            <div class="plot-footer"><span><i></i> Tick</span><span><i></i> Tock</span><span id="plot-duration">15 s sample</span></div>
           </div>
           <div class="trace-footer">
             <div class="trace-meta" id="trace-meta"><span>28,800 BPH</span><span>Dial up</span><span>52° lift</span></div>
@@ -125,7 +137,7 @@
     </div>
 
     <footer class="site-footer">
-      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Audio stays on this device.</span>
+      <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Audio stays on this device unless you upload it.</span>
       <span>For Swiss lever movements.</span>
     </footer>
     <div class="sr-only" id="announce" role="status"></div>
