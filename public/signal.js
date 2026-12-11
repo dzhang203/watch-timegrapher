@@ -2,7 +2,7 @@ import { biquad } from "./filters.js";
 import { measureAmplitude } from "./amplitude.js";
 
 // Keep the tempo search coarse; preserve a high-resolution envelope for pulse timing.
-export const ANALYZER_VERSION = "2.0.0";
+export const ANALYZER_VERSION = "2.1.0";
 export const BEAT_RATES = [14400, 16200, 17280, 18000, 19800, 20160, 21600, 23400, 25200, 28800, 32400, 36000];
 
 const median = (values) => quantile(values, 0.5);

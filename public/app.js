@@ -117,7 +117,8 @@ function render() {
   get("beat-note").textContent = result?.beatError != null && !result.usedUnlock ? "Approx. from louder click"
     : result && result.beatError === null ? "Unclear tick–tock timing" : "Tick–tock asymmetry";
   const evidence = result?.amplitudeEvidence;
-  get("amplitude-note").textContent = result && result.amplitude === null ? "Pulses unresolved"
+  get("amplitude-note").textContent = evidence?.reason === "competing triplets" ? "Competing pulse patterns"
+    : result && result.amplitude === null ? "Pulses unresolved"
     : evidence ? (evidence.status === "strong" ? "Strong" : "Usable") + " · "
       + evidence.supportedBlocks + "/" + evidence.totalBlocks + " blocks" : "Estimated balance swing";
   get("plot-duration").textContent = result ? Math.round(result.duration) + (result.demo ? " s sample" : " s recorded") : "—";

@@ -5,7 +5,8 @@ import { analyze } from "../public/signal.js";
 function recording({
   bph = 28800, lift = 50, rate = 7, beatError = 0.55, amplitude = 275,
   sampleRate = 48000, seconds = 12, noise = 0, onlyDrop = false,
-  missingUnlockBlocks = [], omitImpulse = false, tockUnlockOffset = 0, extraClickBlocks = []
+  missingUnlockBlocks = [], omitImpulse = false, tockUnlockOffset = 0, extraClickBlocks = [],
+  recurringClick = false, amplitudeDrift = 0, watchGain = 1
 } = {}) {
   const pcm = new Float32Array(sampleRate * seconds);
   let randomState = 729;
@@ -32,14 +33,19 @@ function recording({
   for (let beat = 0; beat * period + 0.06 < seconds; beat++) {
     if (noise && beat % 29 === 12) continue;
     const time = 0.06 + beat * period + (beat % 2) * beatError / 1000 + random() * 0.00008;
-    const strength = beat % 2 ? 0.78 : 1;
+    const strength = watchGain * (beat % 2 ? 0.78 : 1);
     const block = Math.floor(time / 3);
+    const drop = time + liftTime;
+    const localAmplitude = amplitude + amplitudeDrift * (time / seconds - 0.5);
+    const localLift = 2 * period * Math.asin(lift / (2 * localAmplitude)) / Math.PI;
+    const unlock = drop - localLift;
     if (!onlyDrop) {
-      if (!missingUnlockBlocks.includes(block)) addClick(time + (beat % 2) * tockUnlockOffset, strength * 0.024, 4050);
-      if (!omitImpulse) addClick(time + liftTime * 0.53, strength * 0.036, 4050);
+      if (!missingUnlockBlocks.includes(block)) addClick(unlock + (beat % 2) * tockUnlockOffset, strength * 0.024, 4050);
+      if (!omitImpulse) addClick(unlock + localLift * (recurringClick ? 0.30 : 0.53), strength * 0.036, 4050);
     }
-    if (extraClickBlocks.includes(block)) addClick(time - 0.0023, strength * 0.032, 7050);
-    addClick(time + liftTime, strength * 0.10, 4050);
+    if (extraClickBlocks.includes(block)) addClick(unlock - 0.0023, strength * 0.032, 7050);
+    if (recurringClick) addClick(unlock - 0.0016, strength * 0.012, 7300);
+    addClick(drop, strength * 0.10, 4050);
   }
   if (noise) for (const time of [0.83, 1.6, 2.904, 3.5, 4.11, 7.39, 8.25, 9.65, 10.72, 11.37]) addClick(time, 0.14, 6200);
   return pcm;
@@ -89,6 +95,21 @@ test("withholds amplitude when there is no trio, a minority of usable blocks, or
     assert.equal(reading.amplitudeEvidence.status, "unresolved");
     assert.ok(Math.abs(reading.rate - 7) < 2);
   }
+});
+
+test("withholds amplitude when a recurring click makes two well-supported unlocks plausible", () => {
+  const reading = analyze(recording({ seconds: 15, recurringClick: true }), 48000, { bph: 28800, liftAngle: 50 });
+  assert.equal(reading.amplitude, null);
+  assert.equal(reading.amplitudeEvidence.reason, "competing triplets");
+  assert.ok(Math.abs(reading.rate - 7) < 2);
+});
+
+test("still measures a quiet watch with modest amplitude drift", () => {
+  const samples = recording({ seconds: 15, noise: 0.005, amplitudeDrift: 12, watchGain: 0.17 });
+  const reading = analyze(samples, 48000, { bph: 28800, liftAngle: 50 });
+  assert.ok(reading.amplitude !== null && Math.abs(reading.amplitude - 275) < 5, String(reading.amplitude));
+  assert.ok(reading.amplitudeEvidence.supportedBlocks >= 4);
+  assert.ok(reading.amplitudeEvidence.sideDifferenceDegrees < 10);
 });
 
 test("rejects silence, clipping and noise without a watch", () => {

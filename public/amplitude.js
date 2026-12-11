@@ -2,6 +2,7 @@ import { biquad } from "./filters.js";
 
 const BANDS = [[850, 2200], [2200, 4000], [4000, 7000], [7000, 10500], [10500, 16000]];
 const BLOCK_SECONDS = 3;
+const AMPLITUDE_DISAGREEMENT = 10;
 const median = (values) => {
   if (!values.length) return 0;
   const sorted = [...values].sort((first, second) => first - second);
@@ -224,7 +225,7 @@ function blockTriplet(events, seed) {
   return { unlock, impulse, drop, lift: drop.time - unlock.time };
 }
 
-function aggregate(tick, tock, blocks, minimum) {
+function aggregate(tick, tock, blocks, minimum, amplitudeAt) {
   const votes = [];
   for (const [index, block] of blocks.entries()) {
     const left = blockTriplet(block[0], tick);
@@ -234,7 +235,8 @@ function aggregate(tick, tock, blocks, minimum) {
     const sideGap = Math.abs(left.lift - right.lift);
     if (sideGap > Math.min(0.94, Math.max(0.39, 0.105 * lift))) continue;
     const pulses = [left, right].map(({ unlock, impulse, drop }) => [unlock.time, impulse.time, drop.time]);
-    votes.push({ index, lift, sideGap, pulses, weakUnlock: Math.min(left.unlock.level, right.unlock.level),
+    const sideDifferenceDegrees = Math.abs(amplitudeAt(left.lift) - amplitudeAt(right.lift));
+    votes.push({ index, lift, sideGap, sideDifferenceDegrees, pulses, weakUnlock: Math.min(left.unlock.level, right.unlock.level),
       prominence: Math.min(left.unlock.prominence, right.unlock.prominence) });
   }
   if (votes.length < minimum) return null;
@@ -251,6 +253,7 @@ function aggregate(tick, tock, blocks, minimum) {
   return {
     tick, tock, lift: median(lifts), pulses, blockLiftMs, supportedBlocks: accepted.length, totalBlocks: blocks.length,
     sideDifferenceMs: median(accepted.map(({ sideGap }) => sideGap)),
+    sideDifferenceDegrees: median(accepted.map((vote) => vote.sideDifferenceDegrees)),
     unlockAboveNoiseDb: median(accepted.map(({ weakUnlock }) => weakUnlock)),
     unlockProminenceDb: median(accepted.map(({ prominence }) => prominence)),
     liftSpreadMs: Math.max(...lifts) - Math.min(...lifts)
@@ -280,6 +283,20 @@ function conflicts(primary, other) {
       && other.sideDifferenceMs + 0.23 < primary.sideDifferenceMs);
 }
 
+function corroboratesDifferentUnlock(primary, other, amplitudeAt) {
+  if (amplitudeAt(other.lift) - amplitudeAt(primary.lift) < AMPLITUDE_DISAGREEMENT
+    || other.supportedBlocks < primary.supportedBlocks - 1) return false;
+  // The later interpretation needs its own clear impulse on both sides. A shoulder
+  // after the stronger click can otherwise turn a genuine faint unlock into an ambiguity.
+  return ["tick", "tock"].every((side) => {
+    const previous = primary[side];
+    const { unlock, impulse } = other[side];
+    return unlock.time - previous.unlock.time >= 0.44
+      && impulse.rise >= Math.max(0.10, 0.5 * previous.impulse.rise)
+      && impulse.prominence >= 5 && impulse.bands >= 2;
+  });
+}
+
 export function measureAmplitude(samples, sampleRate, track, angle) {
   const geometry = extractBeats(samples, sampleRate, track.events);
   const duration = samples.length / sampleRate;
@@ -289,13 +306,14 @@ export function measureAmplitude(samples, sampleRate, track, angle) {
   const blocks = Array.from({ length: count }, (_, block) => geometry.bySide.map((beats) =>
     groupPeaks(profilePeaks(beats.filter(({ time }) => Math.floor(time / duration * count) === block), geometry, 3.05, 1.3))));
   const bounds = [370, 105].map((amplitude) => 2000 * track.period * Math.asin(angle / (2 * amplitude)) / Math.PI);
+  const amplitudeAt = (lift) => angle / (2 * Math.sin(Math.PI * lift / (2000 * track.period)));
   const [ticks, tocks] = full.map((events, side) => seedTriplets(events, blocks.map((block) => block[side]), bounds));
   const candidates = [];
   for (const tick of ticks) {
     for (const tock of tocks) {
       if (Math.abs(tick.lift - tock.lift) > 0.95
         || Math.abs((tick.impulse.time - tick.unlock.time) - (tock.impulse.time - tock.unlock.time)) > 1.35) continue;
-      const candidate = aggregate(tick, tock, blocks, minimum);
+      const candidate = aggregate(tick, tock, blocks, minimum, amplitudeAt);
       if (candidate) candidates.push(candidate);
     }
   }
@@ -303,15 +321,17 @@ export function measureAmplitude(samples, sampleRate, track, angle) {
   candidates.sort((a, b) => b.lift - a.lift);
   const plausible = candidates.filter((candidate) => !candidates.some((other) => clearlyWeakerPrecursor(candidate, other)));
   const best = plausible[0];
-  if (!best || plausible.slice(1).some((candidate) => conflicts(best, candidate))) {
+  if (!best || plausible.slice(1).some((candidate) =>
+    corroboratesDifferentUnlock(best, candidate, amplitudeAt) || conflicts(best, candidate))) {
     return { evidence: { status: "unresolved", totalBlocks: count,
       reason: best ? "competing triplets" : "insufficient triplet agreement" } };
   }
   const { lift, tick, tock, ...evidence } = best;
-  const amplitude = angle / (2 * Math.sin(Math.PI * lift / (2000 * track.period)));
+  const amplitude = amplitudeAt(lift);
   if (amplitude < 105 || amplitude > 370) return { evidence: { status: "unresolved", totalBlocks: count, reason: "lift outside detectable range" } };
   const strong = evidence.supportedBlocks >= Math.ceil(count * 0.8)
     && evidence.sideDifferenceMs <= Math.max(0.26, 0.048 * lift)
+    && evidence.sideDifferenceDegrees <= AMPLITUDE_DISAGREEMENT
     && evidence.unlockAboveNoiseDb >= 6 && evidence.unlockProminenceDb >= 3 && evidence.liftSpreadMs <= 0.62;
   return { amplitude, liftMs: lift, evidence: { ...evidence, status: strong ? "strong" : "usable" } };
 }

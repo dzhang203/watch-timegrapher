@@ -24,9 +24,11 @@ function amplitudeEvidence(input) {
   const blockLiftMs = Array.isArray(input.blockLiftMs) && input.blockLiftMs.length === totalBlocks
     && input.blockLiftMs.every((lift) => lift === null || bounded(lift, 0, 35))
     && input.blockLiftMs.filter((lift) => lift !== null).length === supportedBlocks ? input.blockLiftMs : null;
+  const sideDifferenceDegrees = optionalNumber(input.sideDifferenceDegrees, 0, 360);
   return {
     status: input.status, supportedBlocks, totalBlocks, pulses, blockLiftMs,
     sideDifferenceMs: optionalNumber(input.sideDifferenceMs, 0, 5),
+    ...(sideDifferenceDegrees !== null && { sideDifferenceDegrees }),
     unlockAboveNoiseDb: optionalNumber(input.unlockAboveNoiseDb, 0, 160),
     unlockProminenceDb: optionalNumber(input.unlockProminenceDb, 0, 160),
     liftSpreadMs: optionalNumber(input.liftSpreadMs, 0, 5)

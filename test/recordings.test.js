@@ -108,8 +108,9 @@ test("indexes analyzer version, amplitude values and missing results", async () 
     { status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: 0.3, amplitudeDegrees: 276,
       amplitudeEvidence: { status: "usable", totalBlocks: 5, supportedBlocks: 3,
         pulses: [[-8.2, -5, 0], [-8.1, -4.9, 0]], blockLiftMs: [8.1, null, 8.2, null, 8.3],
-        sideDifferenceMs: 0.1, unlockAboveNoiseDb: 6, unlockProminenceDb: 4, liftSpreadMs: 0.2 } },
-    { status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: null, amplitudeDegrees: null },
+        sideDifferenceMs: 0.1, sideDifferenceDegrees: 3.1, unlockAboveNoiseDb: 6, unlockProminenceDb: 4, liftSpreadMs: 0.2 } },
+    { version: "2.0.0", status: "measured", detectedBph: 25200, rateSecondsPerDay: 4, beatErrorMs: null, amplitudeDegrees: null,
+      amplitudeEvidence: { status: "unresolved", totalBlocks: 5, reason: "insufficient triplet agreement" } },
     { status: "failed", error: "No stable beat detected" }
   ];
   for (const analysis of cases) {
@@ -119,7 +120,7 @@ test("indexes analyzer version, amplitude values and missing results", async () 
     assert.deepEqual(await response.json(), { id });
     const row = rows.get(id);
     assert.ok(objects.has(row.key));
-    assert.equal(row.metadata.analysis.version, ANALYZER_VERSION);
+    assert.equal(row.metadata.analysis.version, analysis.version ?? ANALYZER_VERSION);
     assert.equal(row.metadata.analysis.amplitudeDegrees ?? null, analysis.amplitudeDegrees ?? null);
     assert.equal(row.metadata.analysis.error, analysis.error ?? null);
     assert.deepEqual(row.metadata.analysis.amplitudeEvidence, analysis.amplitudeEvidence);
